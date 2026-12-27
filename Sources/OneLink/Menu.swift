@@ -173,6 +173,11 @@ extension OneLink: NSMenuDelegate {
     func configureNearby(_ add: NSMenu) {
         let matches = nearby.filter { mac in !devices.contains { $0.id == mac.id } }
         if let networkIssue { add.row(networkIssue, "exclamationmark.triangle") }
+        if needsIdentity {
+            add.row("重试读取设备密钥", "arrow.clockwise") { [weak self] in self?.startDirectLink() }
+            add.row("创建新的直连身份…", "key") { [weak self] in self?.recoverIdentity() }
+            return
+        }
         guard !matches.isEmpty else {
             add.section("暂未发现新的 Mac")
             add.row("请在同一局域网的另一台 Mac 上打开唤邻。")

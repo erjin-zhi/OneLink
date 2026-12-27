@@ -19,8 +19,28 @@ public final class LinkIdentity {
     public let id: UUID
     private let identity: sec_identity_t
     // The pairing store and its local TLS identity share a generation.
-    package static let generation = "release1"
-    private static let tag = Data("app.onelink.wakeneighbor.tls.\(generation)".utf8)
+    private static let generationKey = "releaseIdentity"
+    package static var generation: String { generation(in: .standard) }
+
+    static func generation(in defaults: UserDefaults) -> String {
+        guard let raw = defaults.string(forKey: generationKey),
+              let id = UUID(uuidString: raw) else { return "release1" }
+        return id.uuidString
+    }
+
+    // An ad-hoc signature change can make a previous key inaccessible. Only switch
+    // stores after explicit confirmation and successful creation of a new identity.
+    package static func startOver() throws -> LinkIdentity {
+        try createGeneration(in: .standard, load: load(generation:))
+    }
+
+    static func createGeneration(in defaults: UserDefaults,
+                                 load: (String) throws -> LinkIdentity) rethrows -> LinkIdentity {
+        let next = UUID().uuidString
+        let identity = try load(next)
+        defaults.set(next, forKey: generationKey)
+        return identity
+    }
 
     static func identifier(for publicKey: Data) -> UUID {
         let bytes = Array(SHA256.hash(data: publicKey).prefix(16))
@@ -28,7 +48,9 @@ public final class LinkIdentity {
     }
 
     /// Use the macOS login keychain. Never silently replace an inaccessible identity.
-    public static func load() throws -> LinkIdentity {
+    public static func load() throws -> LinkIdentity { try load(generation: generation) }
+
+    private static func load(generation: String) throws -> LinkIdentity {
         // Startup must never display a request to export an identity. An ACL failure
         // is a recoverable setup problem, not permission to select a different key.
         var previous = DarwinBoolean(false)
@@ -37,12 +59,12 @@ public final class LinkIdentity {
         let status = SecKeychainSetUserInteractionAllowed(false)
         guard status == errSecSuccess else { throw IdentityError.keychain(status) }
         defer { SecKeychainSetUserInteractionAllowed(previous.boolValue) }
-        do { return try loadLocal() }
+        do { return try loadLocal(tag: Data("app.onelink.wakeneighbor.tls.\(generation)".utf8)) }
         catch let failure as IdentityError { throw failure }
         catch { throw IdentityError.invalid }
     }
 
-    private static func loadLocal() throws -> LinkIdentity {
+    private static func loadLocal(tag: Data) throws -> LinkIdentity {
         let query: [CFString: Any] = [
             kSecClass: kSecClassKey, kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom,
             kSecAttrKeyClass: kSecAttrKeyClassPrivate, kSecAttrApplicationTag: tag,
@@ -54,14 +76,14 @@ public final class LinkIdentity {
             return try LinkIdentity(key: item as! SecKey)
         }
         guard status == errSecItemNotFound else { throw IdentityError.keychain(status) }
-        return try LinkIdentity(key: generate(permanent: true))
+        return try LinkIdentity(key: generate(tag: tag))
     }
 
-    static func generate(permanent: Bool) throws -> SecKey {
+    static func generate(tag: Data? = nil) throws -> SecKey {
         var attributes: [CFString: Any] = [
             kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeySizeInBits: 256
         ]
-        if permanent {
+        if let tag {
             // The login keychain uses the ACL descriptor for its prompts, independently
             // of the visible item label. nil limits initial trust to this creating app.
             let label = "唤邻 · 本机直连身份（TLS）"

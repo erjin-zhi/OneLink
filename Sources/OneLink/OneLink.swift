@@ -14,6 +14,7 @@ final class OneLink: NSObject, NSApplicationDelegate {
     let menu = NSMenu()
     let updates = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
     private var link: DirectLink?
+    var needsIdentity: Bool { link == nil }
     var networkIssue: String?
     var canReceivePairing: Bool { settingsController?.window?.isVisible == true && NSApp.modalWindow == nil }
     var nearby: [NearbyMac] = []
@@ -66,17 +67,7 @@ final class OneLink: NSObject, NSApplicationDelegate {
         item.isVisible = showsIcon
         item.button?.setAccessibilityLabel("唤邻 OneLink")
         updateIcon()
-        do {
-            let hub = DirectLink(self, identity: try LinkIdentity.load())
-            link = hub
-            hub.start()
-            if devices.isEmpty && Store.hasPreviousPairing {
-                notices.show("直连身份已更新，请点“添加 Mac”重新核对配对码。", duration: 45)
-            }
-        } catch {
-            networkIssue = error.localizedDescription
-            events.error("Identity unavailable: \(error.localizedDescription, privacy: .public)")
-        }
+        startDirectLink()
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.willSleepNotification,
                      NSWorkspace.sessionDidResignActiveNotification] {
@@ -101,6 +92,39 @@ final class OneLink: NSObject, NSApplicationDelegate {
         resume()
         if !background { openSettings() }
         events.notice("Launched. Paired \(self.devices.count), screens \(self.screens.count)")
+    }
+
+    func startDirectLink() { connectIdentity(using: LinkIdentity.load) }
+
+    func recoverIdentity() {
+        guard needsIdentity, Panel.sessionAvailable else { return }
+        let dialog = AppIdentity.makeAlert()
+        dialog.messageText = "为这台 Mac 创建新的直连身份？"
+        dialog.informativeText = "如果登录钥匙串已解锁，重试后仍无法读取设备密钥，可以创建新身份。旧密钥和记录会保留，新身份需要与每台 Mac 重新配对。请在对方设备上取消旧配对。"
+        dialog.addButton(withTitle: "取消")
+        dialog.addButton(withTitle: "创建新身份")
+        NSApp.activate(ignoringOtherApps: true)
+        guard dialog.runModal() == .alertSecondButtonReturn, Panel.sessionAvailable else { return }
+        connectIdentity(using: LinkIdentity.startOver)
+        if !needsIdentity { resume() }
+    }
+
+    private func connectIdentity(using load: () throws -> LinkIdentity) {
+        guard needsIdentity else { return }
+        do {
+            let hub = DirectLink(self, identity: try load())
+            devices = Store.neighbors
+            networkIssue = nil
+            link = hub
+            hub.start()
+            if devices.isEmpty && Store.hasPreviousPairing {
+                notices.show("直连身份已更新，请点“添加 Mac”重新核对配对码。", duration: 45)
+            }
+        } catch {
+            networkIssue = error.localizedDescription
+            events.error("Identity unavailable: \(error.localizedDescription, privacy: .public)")
+        }
+        updateIcon()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

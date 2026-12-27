@@ -4,6 +4,26 @@ import XCTest
 @testable import LinkCore
 
 final class LinkIdentityTests: XCTestCase {
+    func testNewIdentitySwitchesPairingStoreOnlyAfterSuccess() throws {
+        let domain = "OneLink.Tests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let old = LinkIdentity.generation(in: defaults)
+        defaults.set(Data([1]), forKey: "directMacs.\(old)")
+        XCTAssertThrowsError(try LinkIdentity.createGeneration(in: defaults) { _ in throw IdentityError.invalid })
+        XCTAssertEqual(LinkIdentity.generation(in: defaults), old)
+        var selected = ""
+        _ = try LinkIdentity.createGeneration(in: defaults) { next in
+            selected = next
+            XCTAssertEqual(LinkIdentity.generation(in: defaults), old)
+            return try LinkIdentity(key: LinkIdentity.generate())
+        }
+        XCTAssertEqual(LinkIdentity.generation(in: defaults), selected)
+        XCTAssertNotEqual(selected, old)
+        XCTAssertNil(defaults.data(forKey: "directMacs.\(selected)"))
+        XCTAssertEqual(defaults.data(forKey: "directMacs.\(old)"), Data([1]))
+    }
+
     func testMutualTLSBindsBothIdentitiesAndPairingCode() throws {
         let exchange = try Loopback(wrongServerID: false)
         defer { exchange.stop() }
@@ -93,8 +113,8 @@ private final class Loopback {
 
     init(wrongServerID: Bool) throws {
         self.wrongServerID = wrongServerID
-        server = try LinkIdentity(key: LinkIdentity.generate(permanent: false))
-        client = try LinkIdentity(key: LinkIdentity.generate(permanent: false))
+        server = try LinkIdentity(key: LinkIdentity.generate())
+        client = try LinkIdentity(key: LinkIdentity.generate())
         let parameters = server.parameters(expectedID: client.id)
         parameters.requiredInterfaceType = .loopback
         parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
