@@ -47,11 +47,15 @@ if [[ -e "$DEST" ]]; then
     mv "$DEST" "$STAGE/previous.app"
 fi
 ditto --norsrc "$APP" "$DEST"
-ditto -c -k --norsrc --noextattr --keepParent "$APP" "$STAGE/OneLink.zip"
+# Mark Chinese paths as UTF-8 explicitly so both Finder and Homebrew see 唤邻.app.
+LC_ALL=en_US.UTF-8 /usr/bin/tar --no-mac-metadata --format zip --options zip:hdrcharset=UTF-8 \
+    -cf "$STAGE/OneLink.zip" -C "$STAGE" "唤邻.app"
 # File providers may add FinderInfo to the working copy. Verify the actual
 # installable archive after a round trip in the same clean staging directory.
 ditto -x -k "$STAGE/OneLink.zip" "$STAGE/check"
 codesign --verify --deep --strict "$STAGE/check/唤邻.app"
+/usr/bin/unzip -qq "$STAGE/OneLink.zip" -d "$STAGE/unzip"
+codesign --verify --deep --strict "$STAGE/unzip/唤邻.app"
 mv "$STAGE/OneLink.zip" "build/OneLink.zip"
 codesign --verify "build/唤邻.app"
 echo "$PWD/build/唤邻.app"
