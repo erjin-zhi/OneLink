@@ -1,5 +1,6 @@
 import AppKit
 import LinkCore
+import Sparkle
 
 private final class ActionItem: NSMenuItem {
     var actionBlock: (() -> Void)?
@@ -112,8 +113,35 @@ extension OneLink: NSMenuDelegate {
         configureNearby(menu.branch("添加附近的 Mac", "plus.circle"))
         menu.row("设置…", "gearshape") { [weak self] in self?.openSettings() }.keyEquivalent = ","
         menu.row("使用说明", "questionmark.circle") { [weak self] in self?.showInstructions() }
+        addUpdateCheck(to: menu)
         menu.addItem(.separator())
         menu.row("退出唤邻", "power") { NSApp.terminate(nil) }.keyEquivalent = "q"
+    }
+
+    private func addUpdateCheck(to menu: NSMenu) {
+        menu.row("检查更新…", "arrow.triangle.2.circlepath") { [weak self] in
+            guard let self, self.updates.updater.canCheckForUpdates else { return }
+            NSApp.activate(ignoringOtherApps: true)
+            self.updates.checkForUpdates(nil)
+        }.isEnabled = updates.updater.canCheckForUpdates
+    }
+
+    // Re-read Sparkle's preferences each time. Its own update dialog can change them.
+    func configureUpdates(_ menu: NSMenu) {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+        menu.section("唤邻  \(version)")
+        addUpdateCheck(to: menu)
+        menu.addItem(.separator())
+        let updater = updates.updater
+        let checks = menu.row("自动检查更新") {
+            updater.automaticallyChecksForUpdates.toggle()
+        }
+        checks.state = updater.automaticallyChecksForUpdates ? .on : .off
+        let download = menu.row("自动下载并在退出时安装") {
+            updater.automaticallyDownloadsUpdates.toggle()
+        }
+        download.isEnabled = updater.automaticallyChecksForUpdates
+        download.state = download.isEnabled && updater.automaticallyDownloadsUpdates ? .on : .off
     }
 
     @objc func showInstructions() {

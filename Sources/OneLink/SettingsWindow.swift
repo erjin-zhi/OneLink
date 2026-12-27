@@ -144,6 +144,15 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         canvas.addSubview(foot)
 
         foot.label("偏好设置", NSRect(x: 3, y: 0, width: 180, height: 22), weight: .semibold)
+        let updates = NSButton(title: "软件更新", target: self, action: #selector(showUpdates(_:)))
+        updates.frame = NSRect(x: bodyWidth - 95, y: -3, width: 95, height: 28)
+        updates.isBordered = false
+        updates.font = .systemFont(ofSize: 12, weight: .medium)
+        updates.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)
+        updates.imagePosition = .imageTrailing
+        updates.contentTintColor = .controlAccentColor
+        updates.toolTip = "查看版本、检查更新或设置自动更新"
+        foot.addSubview(updates)
         preferences.frame = NSRect(x: 0, y: 31, width: bodyWidth, height: preferencesHeight)
         foot.addSubview(preferences)
         preferences.symbol("circle.lefthalf.filled", NSRect(x: 16, y: 16, width: 20, height: 20))
@@ -429,6 +438,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     }
     @objc private func changeVisibility() { app.setIconVisible(iconSwitch.state == .on) }
     @objc private func changeDwell(_ sender: NSButton) { showMenu(sender, app.configureTiming) }
+    @objc private func showUpdates(_ sender: NSButton) { showMenu(sender, app.configureUpdates) }
     @objc private func addDevice(_ sender: NSButton) { showMenu(sender, app.configureNearby) }
     @objc private func changeDirection(_ sender: EdgeChoiceButton) {
         guard let d = app.devices.first(where: { $0.id == sender.deviceID }) else { return }

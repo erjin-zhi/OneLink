@@ -1,6 +1,7 @@
 import AppKit
 import LinkCore
 import OSLog
+import Sparkle
 
 let events = Logger(subsystem: "app.onelink.wakeneighbor", category: "Edge")
 
@@ -11,6 +12,7 @@ final class OneLink: NSObject, NSApplicationDelegate {
     private(set) var showsIcon = UserDefaults.standard.object(forKey: "showMenuBarIcon") as? Bool ?? true
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     let menu = NSMenu()
+    let updates = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
     private var link: DirectLink?
     var networkIssue: String?
     var canReceivePairing: Bool { settingsController?.window?.isVisible == true && NSApp.modalWindow == nil }
@@ -42,6 +44,8 @@ final class OneLink: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         applyTheme()
+        // Only packaged apps have a feed and can be replaced by Sparkle.
+        if Bundle.main.bundleURL.pathExtension == "app" { updates.startUpdater() }
         feedback.onFrame = { [weak self] eye in self?.settingsController?.mark.eye = eye }
         feedback.onChange = { [weak self] in self?.updateArtwork() }
         appearanceObserver = NSApp.observe(\.effectiveAppearance, options: [.initial, .new]) { [weak self] _, _ in
