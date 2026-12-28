@@ -1,5 +1,14 @@
 import Foundation
 
+/// The status menu deep-links to OneLink's download and source links.
+/// The window footer opens the full catalog, even when the status item is hidden.
+package enum AppPage: String, CaseIterable {
+    case catalog = "https://erjin-zhi.github.io/apps/"
+    case oneLink = "https://erjin-zhi.github.io/apps/#onelink"
+
+    package var url: URL { URL(string: rawValue)! }
+}
+
 /// Hiding the status item and choosing its artwork are independent preferences.
 package enum MenuIconStyle: String, CaseIterable {
     case owl, classic

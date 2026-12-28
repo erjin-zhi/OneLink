@@ -3,6 +3,16 @@ import XCTest
 import LinkCore
 
 final class MenuBarTests: XCTestCase {
+    func testAppLinksOpenCatalogAndOneLinkDetails() {
+        XCTAssertEqual(AppPage.catalog.url.absoluteString, "https://erjin-zhi.github.io/apps/")
+        XCTAssertEqual(AppPage.oneLink.url.absoluteString, "https://erjin-zhi.github.io/apps/#onelink")
+        for page in AppPage.allCases {
+            XCTAssertNil(page.url.query)
+            XCTAssertNil(page.url.user)
+            XCTAssertNil(page.url.password)
+        }
+    }
+
     func testOwlByDefaultAndClassicPersistsWithoutShowingHiddenItem() throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

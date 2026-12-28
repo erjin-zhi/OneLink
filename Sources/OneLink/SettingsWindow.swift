@@ -292,6 +292,11 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
                              symbol: "arrow.triangle.2.circlepath", action: #selector(showUpdates(_:)))
         updates.toolTip = "查看版本、检查更新或设置自动更新"
         actions.addSubview(updates)
+        let catalog = button("更多应用", NSRect(x: 240, y: 0, width: 109, height: 33),
+                             symbol: "arrow.up.right.square", action: #selector(showCatalog))
+        catalog.toolTip = "在浏览器中查看所有应用的介绍、下载和源代码"
+        catalog.setAccessibilityHelp(catalog.toolTip)
+        actions.addSubview(catalog)
         let done = button("完成", NSRect(x: bodyWidth - 94, y: 0, width: 94, height: 33), action: #selector(done))
         done.keyEquivalent = "\r"
         actions.addSubview(done)
@@ -556,6 +561,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         if let screen = window?.screen { app.previewGlow(on: screen) }
     }
     @objc private func changeVisibility() { app.setIconVisible(iconSwitch.state == .on) }
+    @objc private func showCatalog() { app.openPage(.catalog) }
     @objc private func showUpdates(_ sender: NSButton) { showMenu(sender, app.configureUpdates) }
     @objc private func changeDwell(_ sender: NSButton) { showMenu(sender, app.configureTiming) }
     @objc private func addDevice(_ sender: NSButton) { showMenu(sender, app.configureNearby) }

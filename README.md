@@ -6,9 +6,10 @@
 </p>
 
 <h1 align="center">唤邻 · OneLink</h1>
-<p align="center"><strong>鼠标碰边，点亮旁边的 Mac。按一下 Touch ID，解锁已授权的 Mac。</strong></p>
+<p align="center"><strong>碰边唤醒旁边的 Mac，用 Touch ID 解锁，用完一键锁定。</strong></p>
 <p align="center">
   <a href="https://github.com/erjin-zhi/OneLink/releases/latest">下载最新版</a> ·
+  <a href="https://erjin-zhi.github.io/apps/#onelink">应用主页</a> ·
   <a href="https://github.com/erjin-zhi/homebrew-tap#readme">Homebrew</a> ·
   <a href="#第一次配对">第一次配对</a> ·
   <a href="#立即锁定">立即锁定</a> ·
@@ -25,13 +26,13 @@ MacBook 在左，Mac mini 在右。右边的屏幕熄灭后，把鼠标移到 Ma
 - **贴合桌面布局**　跟随「通用控制」的屏幕排列，也能手选左、右、上、下。拖动文件、经过热角、跨越本机显示器接缝时不会触发。
 - **随时手动唤醒**　左击或右击菜单栏的猫头鹰，点「立即唤醒」。对方屏幕已亮时，唤邻会跳过亮屏操作。需要解锁时，可在本机按指纹。
 - **一键锁定**　在另一台 Mac 上单独允许锁定后，点本机猫头鹰 →「立即锁定」。已配对的 Mac 无需重新配对。
-- **两台 Mac 直接连接**　用六位数字配对，在局域网内加密通信，无需 SSH 或云端账号。只点亮屏幕无需密码、辅助功能或录屏权限。指纹解锁由对方单独授权。
+- **两台 Mac 直接连接**　用六位数字配对，在局域网内加密通信，无需 SSH 或云端账号。只点亮屏幕无需密码、辅助功能或录屏权限。锁定和指纹解锁由对方分别授权。
 
 ## 安装
 
 两台 Mac 都需要运行相同的最新版唤邻，使用 **Apple 芯片和 macOS 13 或更高版本**。想用指纹解锁另一台 Mac，发起端还需设置好 Touch ID。
 
-> **安装前请留意**　1.0.0 使用个人 Apple Development 证书签名，未经 Apple 公证。macOS 可能阻止打开，包括通过 Homebrew 安装的版本。请核对下载来源和发布页的 SHA-256 校验文件。
+> **安装前请留意**　1.1.0 使用个人 Apple Development 证书签名，未经 Apple 公证。macOS 可能阻止打开，包括通过 Homebrew 安装的版本。请核对下载来源和发布页的 SHA-256 校验文件。
 
 **Homebrew**
 
@@ -51,7 +52,7 @@ brew install --cask erjin-zhi/tap/onelink
 4. 等对方显示器休眠，把指针停在选定的外沿，避开四个角。也可以先点「立即唤醒」验证连接。
 
 <p align="center">
-  <img src="docs/screenshots/pairing.png" width="40%" alt="核对两台 Mac 的六位配对码">
+  <img src="docs/screenshots/pairing.png" width="38%" alt="核对六位配对码，可选的允许对方锁定本机默认关闭">
   <img src="docs/screenshots/main.png" width="54%" alt="主界面显示已连接的 Mac mini、立即唤醒和申请授权">
 </p>
 
@@ -59,11 +60,23 @@ brew install --cask erjin-zhi/tap/onelink
 
 ## 立即锁定
 
-例如，从 MacBook 锁定 Mac mini。两台 Mac 都需要运行支持锁定的版本。
+例如，从 MacBook 锁定 Mac mini。**从 1.0.0 升级无需重新配对**。请先将两台 Mac 都更新至 1.1.0 或更高版本。
 
-1. 在 **Mac mini** 点猫头鹰 →「进入主界面」，找到 MacBook 那一行，点「…」→ 勾选「允许对方锁定本机」。新配对时也可以直接勾选。默认关闭。
-2. 如有提示，在 **Mac mini** 的「系统设置 → 隐私与安全性 → 辅助功能」中允许唤邻。唤邻只会选取访达的苹果菜单中的「锁屏」项，无需保存登录密码或设置 Touch ID。
+1. 在 **Mac mini** 点猫头鹰 →「进入主界面」，找到 MacBook 那一行，点「…」→ 勾选「允许对方锁定本机」。也可以在菜单栏展开 MacBook 的设备子菜单，或在新配对时勾选。默认关闭。
+2. 如有提示，在 **Mac mini** 的「系统设置 → 隐私与安全性 → 辅助功能」中允许唤邻。锁定时，唤邻会选择访达苹果菜单中的「锁屏」，无需保存登录密码或设置 Touch ID。
 3. 在 **MacBook** 点猫头鹰 →「立即锁定」。有多台设备时按设备名选择。看到「已锁定」表示 Mac mini 已确认进入锁屏。若显示「未确认锁定」，请查看对方屏幕，唤邻不会自动重试。
+
+<p align="center">
+  <img src="docs/screenshots/lock-menu.png" width="189" alt="在 Mac mini 的设备菜单勾选允许对方锁定本机">
+  &nbsp;&nbsp;&nbsp;
+  <img src="docs/screenshots/menu.png" width="229" alt="在 MacBook 菜单栏点立即锁定，分隔线下方是主界面和设置入口">
+</p>
+<p align="center"><sub>左侧是 Mac mini 上的设备菜单，右侧是 MacBook 上的猫头鹰菜单。</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/lock-allowed.png" width="48%" alt="Mac mini 已允许指定的 MacBook Pro 锁定本机">
+  <img src="docs/screenshots/locked.png" width="48%" alt="MacBook 显示已收到 Mac mini 的锁屏确认">
+</p>
 
 权限按设备和方向分别保存。要撤销，在 Mac mini 取消勾选即可。开启或关闭锁定权限都不改变唤醒和指纹解锁授权。反向锁定需在 MacBook 单独开启。鼠标碰边不会触发锁定。
 
@@ -104,10 +117,13 @@ brew install --cask erjin-zhi/tap/onelink
 | 暂时停用 | 关闭「边缘唤醒」只暂停本机的碰边操作。手动唤醒与接收请求仍然可用。 |
 | 常驻后台 | 开启「登录时自动启动」。关闭窗口后仍会运行，隐藏菜单栏图标后可从访达或聚焦搜索重新打开唤邻，点「设置」即可恢复。 |
 | 更新唤邻 | 菜单栏点「检查更新…」，或在设置中打开「软件更新」。默认自动检查，可选择「自动下载并在退出时安装」。 |
+| 找到代码仓库 | 菜单栏点「应用主页与源码…」，在[唤邻详情](https://erjin-zhi.github.io/apps/#onelink)点「源代码」。主界面和设置底部的「更多应用」可以打开[应用列表](https://erjin-zhi.github.io/apps/)。 |
 
 ## 常见问题
 
 **找不到附近的 Mac？**　确认两边都在运行相同版本，且主界面已打开。检查本地网络权限和防火墙，访客 Wi-Fi 的设备隔离可能会阻止 Bonjour 发现。
+
+**点了「立即锁定」却没有锁屏？**　先在要被锁定的 Mac 上找到发起方的设备名，检查「允许对方锁定本机」和唤邻的辅助功能权限。确认已登录当前桌面，访达的苹果菜单中可用「锁屏」。如果系统菜单项无法识别，唤邻会停止操作。
 
 **能点亮关机或深度睡眠的 Mac 吗？**　需要对方已登录、唤邻还在运行、网络可达。它适用于显示器休眠的场景，不发送网络唤醒魔术包。重启后还没登录、切换到其他用户或设备离线时，请先恢复桌面会话。当前仅支持 Mac。
 

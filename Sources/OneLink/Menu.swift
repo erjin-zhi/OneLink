@@ -191,9 +191,19 @@ extension OneLink: NSMenuDelegate {
         }
         menu.addItem(.separator())
         menu.row("使用说明", "questionmark.circle") { [weak self] in self?.showInstructions() }
+        let website = menu.row("应用主页与源码…", "arrow.up.right.square") { [weak self] in
+            self?.openPage(.oneLink)
+        }
+        website.toolTip = "在浏览器打开唤邻的介绍，点“源代码”可查看 GitHub 仓库"
+        website.setAccessibilityHelp(website.toolTip)
         addUpdateCheck(to: menu)
         menu.addItem(.separator())
         menu.row("退出唤邻", "power") { NSApp.terminate(nil) }.keyEquivalent = "q"
+    }
+
+    func openPage(_ page: AppPage) {
+        guard !NSWorkspace.shared.open(page.url) else { return }
+        alert("无法打开网页", "请在浏览器中打开 \(page.rawValue)")
     }
 
     private func addUpdateCheck(to menu: NSMenu) {
