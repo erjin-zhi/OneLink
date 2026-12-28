@@ -62,6 +62,40 @@ final class LinkIdentityTests: XCTestCase {
         XCTAssertEqual(denial, .failure(id: deniedID, reason: .denied))
     }
 
+    func testSingleLockRoundTripAndRevocationOverMutualTLS() throws {
+        let exchange = try Loopback(wrongServerID: false)
+        defer { exchange.stop() }
+        exchange.start()
+        wait(for: [exchange.completed], timeout: 10)
+
+        var sender = ScreenLockExchange()
+        var receiver = ScreenLockExchange()
+        for allowed in [true, false] {
+            let permission = try exchange.relay(.screenLock(.permission(allowed: allowed)), reply: true)
+            guard case .screenLock(.permission(let enabled)) = permission else { return XCTFail("No permission") }
+            sender.receivedPermission(enabled)
+            if !allowed {
+                XCTAssertNil(sender.begin())
+                break
+            }
+            let id = try XCTUnwrap(sender.begin())
+            let request = try exchange.relay(.screenLock(.request(id: id)))
+            guard case .screenLock(.request(let incoming)) = request else { return XCTFail("No lock request") }
+            let token = try XCTUnwrap(receiver.issue(id: incoming, allowed: allowed, session: 9))
+            let challenge = try exchange.relay(.screenLock(.challenge(id: incoming, token: token)), reply: true)
+            guard case .screenLock(.challenge(let original, let nonce)) = challenge,
+                  sender.confirm(id: original) else { return XCTFail("No matching challenge") }
+            let answer = try exchange.relay(.screenLock(.confirm(id: original, token: nonce)))
+            guard case .screenLock(.confirm(let confirmed, let proof)) = answer,
+                  receiver.consume(id: confirmed, token: proof, allowed: allowed, session: 9)
+            else { return XCTFail("Invalid confirmation") }
+            let receipt = try exchange.relay(.screenLock(.result(id: confirmed, outcome: .locked)), reply: true)
+            guard case .screenLock(.result(let final, let outcome)) = receipt else { return XCTFail("No receipt") }
+            XCTAssertEqual(outcome, .locked)
+            XCTAssertTrue(sender.finish(id: final, outcome: outcome))
+        }
+    }
+
     func testSavedPairingPreservesWakeRestrictionsAndLayoutAcrossVersions() throws {
         let key = P256.Signing.PrivateKey().publicKey.x963Representation
         var saved = Neighbor(name: "Mac mini", publicKey: key)

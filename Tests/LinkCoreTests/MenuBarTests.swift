@@ -25,6 +25,7 @@ final class MenuBarTests: XCTestCase {
         let items = WakeShortcut.items(for: [device])
         XCTAssertEqual(items.count, 1)
         XCTAssertEqual(items.first?.title, "立即唤醒")
+        XCTAssertEqual(items.first?.lockTitle, "立即锁定")
         XCTAssertEqual(items.first?.id, device.id)
         XCTAssertEqual(items.first?.name, device.name)
     }
@@ -38,10 +39,12 @@ final class MenuBarTests: XCTestCase {
         let items = WakeShortcut.items(for: devices)
         XCTAssertEqual(items.map(\.id), devices.map(\.id))
         XCTAssertEqual(Set(items.map(\.title)).count, names.count)
+        XCTAssertEqual(Set(items.map(\.lockTitle)).count, names.count)
         XCTAssertEqual(Set(items.map(\.fullName)).count, names.count)
         XCTAssertTrue(zip(items, devices).allSatisfy { $0.fullName.hasPrefix($1.name) })
         XCTAssertTrue(items.allSatisfy { $0.title.hasPrefix("立即唤醒 · ") && $0.name.count <= 31 })
         XCTAssertEqual(items.last?.title, "立即唤醒 · 客厅")
+        XCTAssertEqual(items.last?.lockTitle, "立即锁定 · 客厅")
         XCTAssertEqual(WakeShortcut.items(for: devices.reversed()), items.reversed())
     }
 

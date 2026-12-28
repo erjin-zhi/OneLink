@@ -74,7 +74,7 @@ extension OneLink: NSMenuDelegate {
     }
     func menuDidClose(_ menu: NSMenu) { menuVisible = false }
 
-    private enum Row: Int { case notice = 501, dismiss, link, status, wake }
+    private enum Row: Int { case notice = 501, dismiss, link, status, wake, lock }
 
     func displayName(for device: Neighbor) -> String {
         WakeShortcut.items(for: devices).first(where: { $0.id == device.id })?.fullName ?? device.name
@@ -101,6 +101,10 @@ extension OneLink: NSMenuDelegate {
         } else {
             state = nearby.contains { $0.id == device.id } ? (compact ? "未连接" : "已发现 · 尚未连接") : "离线"
         }
+        if device.allowsLock {
+            if compact { return state + (device.allowsWake ? " · 可唤醒、锁定" : " · 仅可锁定") }
+            return state + (device.allowsWake ? " · 允许对方唤醒、锁定本机" : " · 允许锁定本机，禁止唤醒")
+        }
         if compact { return state + (device.allowsWake ? " · 可唤醒本机" : " · 禁止唤醒本机") }
         return state + (device.allowsWake ? " · 允许对方唤醒本机" : " · 已禁止对方唤醒本机")
     }
@@ -116,6 +120,9 @@ extension OneLink: NSMenuDelegate {
             guard let id = item.representedObject as? UUID else { continue }
             if item.tag == Row.wake.rawValue {
                 item.isEnabled = devices.first(where: { $0.id == id }).map(canWake) ?? false
+            } else if item.tag == Row.lock.rawValue {
+                guard let device = devices.first(where: { $0.id == id }) else { item.isEnabled = false; continue }
+                updateLockItem(item, for: device)
             } else if item.tag == Row.link.rawValue, let d = devices.first(where: { $0.id == id }) {
                 item.setDetail(linkSummary(d), label: linkSummary(d, compact: true))
             } else if item.tag == Row.status.rawValue {
@@ -134,10 +141,13 @@ extension OneLink: NSMenuDelegate {
         menu.section(shortcuts.count == 1 ? "唤邻 · \(shortcuts[0].name)" : "唤邻   OneLink")
         if shortcuts.isEmpty {
             menu.row("立即唤醒", "sun.max").toolTip = "请先添加一台 Mac"
+            menu.row("立即锁定", "lock").toolTip = "请先添加一台 Mac"
         }
         for (device, shortcut) in zip(devices, shortcuts) {
             addWakeItem(for: device, title: shortcut.title, name: shortcut.fullName, in: menu)
+            addLockItem(for: device, title: shortcut.lockTitle, in: menu)
         }
+        menu.addItem(.separator())
         menu.row("进入主界面", "macwindow") { [weak self] in self?.openMain() }
         menu.row("设置…", "gearshape") { [weak self] in self?.openSettings() }.keyEquivalent = ","
         menu.addItem(.separator())
@@ -273,11 +283,42 @@ extension OneLink: NSMenuDelegate {
         wake.isEnabled = canWake(d)
     }
 
+    private func updateLockItem(_ item: NSMenuItem, for device: Neighbor) {
+        let name = displayName(for: device)
+        let help = screenLock.guidance(for: device) ?? "锁定「\(name)」的屏幕，保留正在运行的应用。"
+        item.toolTip = help
+        item.setAccessibilityLabel("立即锁定 · \(name)")
+        item.setAccessibilityHelp(help)
+        item.isEnabled = screenLock.canRequest(device)
+    }
+
+    private func addLockItem(for d: Neighbor, title: String, in menu: NSMenu) {
+        let lock = menu.row(title, "lock") { [weak self] in self?.screenLock.request(d) }
+        lock.representedObject = d.id
+        lock.tag = Row.lock.rawValue
+        updateLockItem(lock, for: d)
+    }
+
     func configureDevice(_ sub: NSMenu, _ d: Neighbor, includeWake: Bool = true) {
-        if includeWake { addWakeItem(for: d, title: manualWakeLabel(d).title, name: displayName(for: d), in: sub) }
+        if includeWake {
+            addWakeItem(for: d, title: manualWakeLabel(d).title, name: displayName(for: d), in: sub)
+            addLockItem(for: d, title: "立即锁定", in: sub)
+        }
         // The grant may arrive while reconnecting. Keep this choice available even offline.
         addTouchItem(.displayOnly, for: d, in: sub)
         sub.row("检查屏幕状态", "arrow.clockwise") { [weak self] in self?.connect(d, mode: .check) }.isEnabled = canWake(d)
+        sub.addItem(.separator())
+        let lock = sub.row("允许对方锁定本机", "lock.shield") { [weak self] in
+            self?.screenLock.togglePermission(d)
+        }
+        lock.state = d.allowsLock ? .on : .off
+        lock.toolTip = "允许「\(displayName(for: d))」通过苹果菜单锁定本机。需要辅助功能权限，不影响唤醒或指纹解锁。"
+        lock.setAccessibilityHelp(lock.toolTip)
+        if d.allowsLock && !LocalScreenLock.hasAccessibility {
+            sub.row("为锁定开启辅助功能…", "exclamationmark.shield") { [weak self] in
+                self?.screenLock.explainIfNeeded(for: d)
+            }
+        }
         sub.addItem(.separator())
         sub.section("用指纹自动解锁对方")
         let outbound = outgoingControl(d)
@@ -410,7 +451,7 @@ extension OneLink: NSMenuDelegate {
         defer { occupied = false }
         let a = AppIdentity.makeAlert()
         a.messageText = "取消与“\(displayName(for: device))”的配对？"
-        a.informativeText = "两台 Mac 将无法再互相唤醒或通过指纹自动解锁，本机为对方保存的解锁密码也会删除。要恢复使用，需重新配对并授权。"
+        a.informativeText = "两台 Mac 将无法再互相唤醒、锁定或通过指纹自动解锁，本机为对方保存的解锁密码也会删除。要恢复使用，需重新配对并授权。"
         a.addButton(withTitle: "保留配对")
         a.addButton(withTitle: "取消配对").hasDestructiveAction = true
         NSApp.activate(ignoringOtherApps: true)

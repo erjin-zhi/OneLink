@@ -38,6 +38,7 @@ final class TouchAccess {
     init(_ app: OneLink) { self.app = app }
 
     var prompting: Bool { applying != nil || reviewing != nil || outbound != nil || !relinquishing.isEmpty }
+    var receivingUnlock: Bool { ticket != nil || observation != nil || submittingUnlock }
     var hasTouchID: Bool { ownKey != nil }
     func hasOffer(_ id: UUID) -> Bool { offers[id] != nil }
     func canApprove(_ id: UUID) -> Bool { permitted.contains(id) && ownKey != nil && sessions[id] != nil && relinquishing[id] == nil }
@@ -830,18 +831,18 @@ extension TouchAccess {
 
 /// Do not treat an absent lock flag as proof of an unlock. A matching audit
 /// session, foreground desktop and a separate unlock notification are required.
-private struct ConsoleState {
+struct ConsoleState {
     let auditID: UInt64
     let locked: Bool
     let desktop: Bool
 
-    @MainActor static func current() -> ConsoleState? {
+    @MainActor static func current(requireAwakeDisplay: Bool = true) -> ConsoleState? {
         guard let session = CGSessionCopyCurrentDictionary() as? [String: Any],
               session[kCGSessionLoginDoneKey as String] as? Bool == true,
               session[kCGSessionOnConsoleKey as String] as? Bool == true,
               (session[kCGSessionUserIDKey as String] as? NSNumber)?.uint32Value == getuid(),
               let audit = session["kCGSSessionAuditIDKey"] as? NSNumber,
-              CGDisplayIsAsleep(CGMainDisplayID()) == 0 || Panel.current().contains(where: {
+              !requireAwakeDisplay || CGDisplayIsAsleep(CGMainDisplayID()) == 0 || Panel.current().contains(where: {
                   CGDisplayIsOnline($0.display) != 0 && CGDisplayIsAsleep($0.display) == 0
               }) else { return nil }
         let flag = session["CGSSessionScreenIsLocked"]

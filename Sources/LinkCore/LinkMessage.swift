@@ -2,7 +2,9 @@ import Foundation
 
 // These are the only operations on the wire. No strings are interpreted as commands.
 public enum LinkMessage: Codable, Equatable {
-    case hello(name: String, pairing: Bool)
+    // Optional so an older peer can keep using wake while the two apps are updated.
+    case hello(name: String, pairing: Bool, supportsLock: Bool? = nil)
+    case screenLock(ScreenLockMessage)
     case touch(TouchMessage)
     case confirm
     case forgotten

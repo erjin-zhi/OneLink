@@ -147,7 +147,7 @@ final class GuidePanel: NSPanel {
         setup.isBordered = false
         setup.imagePosition = .imageLeading
         setup.alignment = .left
-        setup.title = " 配对与指纹授权"
+        setup.title = " 配对与设备授权"
         setup.font = .systemFont(ofSize: 13, weight: .medium)
         setup.frame = NSRect(x: 0, y: 11, width: 180, height: 30)
         setup.target = self
@@ -162,6 +162,7 @@ final class GuidePanel: NSPanel {
             ("network", "两台 Mac 连接同一局域网，打开唤邻主界面，允许访问本地网络。"),
             ("plus.circle", "点“添加 Mac”选择对方。配对码一致时，在两台 Mac 上分别确认。"),
             ("display.2", "通过“通用控制”跨屏一次，或点设备名下方的方向按钮手动选边。"),
+            ("lock", "在对方设备菜单允许锁定，再从本机菜单点“立即锁定”。"),
             ("touchid", "只想亮屏无需授权。用指纹解锁请点“申请授权”再点“发送申请”。"),
             ("person.badge.clock", "2 分钟内到目标 Mac 点“审核申请”，按提示开启辅助功能。"),
             ("lock.shield", "在目标 Mac 输入该机登录密码，点“保存并允许”。点“…”可撤销。"),
@@ -199,7 +200,7 @@ final class GuidePanel: NSPanel {
         let collapsed = details.isHidden
         setup.image = NSImage(
             systemSymbolName: collapsed ? "chevron.right" : "chevron.down", accessibilityDescription: nil)
-        setup.setAccessibilityLabel(collapsed ? "展开配对与指纹授权步骤" : "收起配对与指纹授权步骤")
+        setup.setAccessibilityLabel(collapsed ? "展开配对与设备授权步骤" : "收起配对与设备授权步骤")
         let footerHeight: CGFloat = collapsed ? 53 : details.frame.maxY + 12
         let newHeight = footerY + footerHeight
         let visible = (screen ?? NSApp.mainWindow?.screen ?? NSScreen.main)?.visibleFrame

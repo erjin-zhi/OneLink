@@ -17,6 +17,12 @@ public struct Neighbor: Identifiable, Codable, Equatable, Sendable {
     public let name: String
     public let publicKey: Data
     public var allowsWake = true
+    // Older records have no lock consent. Never derive it from wake or Touch ID.
+    private var lockConsent: Bool?
+    public var allowsLock: Bool {
+        get { lockConsent == true }
+        set { lockConsent = newValue ? true : nil }
+    }
     public var touchGrant: TouchGrant?
     public var touchOnWake: Bool?
     public var manualEdge: Edge?
@@ -27,6 +33,7 @@ public struct Neighbor: Identifiable, Codable, Equatable, Sendable {
     // observation-only consent when switching to automatic local unlock.
     private enum CodingKeys: String, CodingKey {
         case id, name, publicKey, allowsWake, manualEdge, screenIDs, peerID
+        case lockConsent = "allowsLock"
         case touchGrant = "unlockGrant"
         case touchOnWake = "unlockOnWake"
     }

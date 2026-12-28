@@ -35,6 +35,7 @@ if args.first == "--status" {
     for device in Store.neighbors {
         print("\(device.name) · \(device.manualEdge?.label ?? "自动")")
         print("Allows wake \(device.allowsWake), local grant configured \(device.touchGrant != nil)")
+        print("Allows lock \(device.allowsLock)")
         for pos in device.positions(in: layout) {
             print("Screen \(ids.firstIndex(of: pos.screenID) ?? -1) · \(pos.edge.label) · \(pos.fraction)")
         }

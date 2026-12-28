@@ -22,6 +22,7 @@ package struct WakeShortcut: Equatable {
     package let name: String
     package let fullName: String
     package let title: String
+    package let lockTitle: String
 
     package static func items(for devices: [Neighbor], fitName: (String) -> String = { $0 }) -> [Self] {
         let labels = devices.map { device in
@@ -41,8 +42,9 @@ package struct WakeShortcut: Equatable {
                 suffix = " · \(id.prefix(length))"
             }
             let name = label + suffix
+            let target = devices.count == 1 ? "" : " · \(name)"
             return Self(id: device.id, name: name, fullName: device.name + suffix,
-                        title: devices.count == 1 ? "立即唤醒" : "立即唤醒 · \(name)")
+                        title: "立即唤醒" + target, lockTitle: "立即锁定" + target)
         }
     }
 }

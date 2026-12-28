@@ -521,7 +521,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
                               symbol: "ellipsis.circle", action: #selector(editDevice(_:)), device: device)
             more.isBordered = false
             more.setAccessibilityLabel(name + "的更多操作")
-            more.toolTip = "检查屏幕状态、管理指纹自动解锁和唤醒权限，或取消配对"
+            more.toolTip = "立即锁定、检查屏幕状态，管理锁定、唤醒和指纹解锁权限，或取消配对"
             deviceStack.addSubview(more)
         }
     }

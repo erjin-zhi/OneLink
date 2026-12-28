@@ -19,9 +19,13 @@ final class OneLink: NSObject, NSApplicationDelegate {
     private var link: DirectLink?
     var needsIdentity: Bool { link == nil }
     lazy var touch = TouchAccess(self)
+    lazy var screenLock = ScreenLockAccess(self)
     var deviceID: UUID? { link?.deviceID }
     func sendTouch(_ message: TouchMessage, peer: UUID, binding: Data) {
         link?.sendTouch(message, peer: peer, binding: binding)
+    }
+    func sendScreenLock(_ message: ScreenLockMessage, peer: UUID, binding: Data) {
+        link?.sendScreenLock(message, peer: peer, binding: binding)
     }
     var networkIssue: String?
     var canReceivePairing: Bool { settingsController?.window?.isVisible == true && NSApp.modalWindow == nil }
@@ -232,8 +236,14 @@ final class OneLink: NSObject, NSApplicationDelegate {
         link?.stop()
     }
 
-    @objc private func invalidateAuthorization() { touch.sessionChanged() }
-    @objc private func resetAfterUnlock() { touch.unlocked() }
+    @objc private func invalidateAuthorization() {
+        screenLock.sessionChanged()
+        touch.sessionChanged()
+    }
+    @objc private func resetAfterUnlock() {
+        screenLock.sessionChanged()
+        touch.unlocked()
+    }
 
     func toggleTouchOnWake(_ device: Neighbor) {
         guard let i = devices.firstIndex(where: { $0.id == device.id }),
@@ -334,6 +344,12 @@ final class OneLink: NSObject, NSApplicationDelegate {
 
     private func available(_ device: Neighbor, at time: TimeInterval) -> Bool {
         !busy.contains(device.id) && (lastAttempt[device.id].map { time - $0 >= 12 } ?? true)
+    }
+
+    // Don't let a pointer resting on the edge immediately wake a Mac we just locked.
+    func suppressEdgeWake(for id: UUID) {
+        lastAttempt[id] = ProcessInfo.processInfo.systemUptime
+        needsMovement = true
     }
 
     // A pending hold previews the same route that will be checked at the deadline.
@@ -495,7 +511,8 @@ final class OneLink: NSObject, NSApplicationDelegate {
         button.image = menuIcon.image(style: menuIconStyle, paused: paused, busy: !busy.isEmpty,
                                       notice: warning, awake: feedback.showing && !warning)
         let summary = paused ? "边缘唤醒已暂停，仍可手动唤醒" : "停留 \(dwellTime.text) 秒唤醒附近的 Mac"
-        let status = message ?? networkIssue ?? (!busy.isEmpty ? "正在检查屏幕…" : summary)
+        let progress = screenLock.requesting ? "正在锁定…" : "正在检查屏幕…"
+        let status = message ?? networkIssue ?? (!busy.isEmpty ? progress : summary)
         button.toolTip = "唤邻 · \(status)"
         button.setAccessibilityHelp(status)
     }
