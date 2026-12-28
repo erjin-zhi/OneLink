@@ -12,6 +12,7 @@ private final class Channel {
     var code: String?
     var approval: PairApproval?
     var authenticated = false
+    var binding: Data?
     var serving = false
     var lastRead = ContinuousClock.now - .seconds(1)
     private var buffer = LinkBuffer()
@@ -124,6 +125,13 @@ final class DirectLink {
     init(_ app: OneLink, identity: LinkIdentity) {
         self.app = app
         discovery = Discovery(identity: identity)
+    }
+
+    var deviceID: UUID { discovery.identity.id }
+
+    func sendTouch(_ message: TouchMessage, peer: UUID, binding: Data) {
+        guard let channel = online[peer], channel.binding == binding, isLive(channel) else { return }
+        channel.send(.touch(message))
     }
 
     func start() {
@@ -249,6 +257,10 @@ final class DirectLink {
         app.updateIcon()
         events.notice("Direct peer connected via mutual TLS")
         announce(to: channel)
+        if let binding = LinkIdentity.authorizationBinding(on: channel.transport) {
+            channel.binding = binding
+            app.touch.connected(device.id, binding: binding)
+        }
     }
 
     fileprivate func handle(_ message: LinkMessage, on channel: Channel) {
@@ -277,6 +289,9 @@ final class DirectLink {
         }
         guard let device = stored, online[remote.id] === channel else { channel.close(); return }
         switch message {
+        case .touch(let message):
+            guard let binding = channel.binding else { return }
+            app.touch.receive(message, from: device, binding: binding)
         case .forgotten: forget(device.id, notify: false)
         case .screens(let reading):
             guard reading.state == .awake || reading.state == .asleep else { channel.close(); return }
@@ -335,7 +350,7 @@ final class DirectLink {
         }
     }
 
-    func request(_ device: Neighbor, wake: Bool, valid: () -> Bool) async throws -> Observation {
+    func request(_ device: Neighbor, wake: Bool, valid: () -> Bool) async throws -> (Observation, Data?) {
         if online[device.id] == nil {
             nextDial[device.id] = .now
             let deadline = ContinuousClock.now + .seconds(6)
@@ -350,7 +365,7 @@ final class DirectLink {
             throw Problem("对方离线，请确认两台 Mac 在同一局域网并已打开唤邻。")
         }
         let id = UUID()
-        return try await withCheckedThrowingContinuation { result in
+        let reading: Observation = try await withCheckedThrowingContinuation { result in
             requests[id] = (channel, wake, result)
             channel.send(.request(id: id, wake: wake))
             DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
@@ -359,10 +374,13 @@ final class DirectLink {
                 request.channel.close()
             }
         }
+        guard isLive(channel) else { throw CancellationError() }
+        return (reading, channel.binding)
     }
 
     func forget(_ id: UUID, notify: Bool) {
         guard let index = app.devices.firstIndex(where: { $0.id == id }) else { return }
+        let cleanedUp = app.touch.revoke(id)
         app.devices.remove(at: index)
         Store.neighbors = app.devices
         app.latest[id] = nil
@@ -373,7 +391,7 @@ final class DirectLink {
         }
         app.resume()
         app.updateIcon()
-        if !notify { app.notices.show("对方已取消配对。如需连接，请重新配对。") }
+        if !notify && cleanedUp { app.notices.show("对方已取消配对。如需连接，请重新配对。") }
     }
 
     fileprivate func lost(_ channel: Channel) {
@@ -384,11 +402,12 @@ final class DirectLink {
             panel?.dismiss()
             panel = nil
             if !stopped {
-                app.notices.show(prompted ? "配对已取消或超时。" : "配对未完成，请在另一台 Mac 打开唤邻设置后重试。")
+                app.notices.show(prompted ? "配对已取消或超时。" : "配对未完成，请在另一台 Mac 打开唤邻主界面后重试。")
             }
         }
         if let id = channel.peer?.id, online[id] === channel {
             online[id] = nil
+            app.touch.disconnected(id)
             nextDial[id] = .now + .seconds(1)
             app.latest[id] = nil
             for key in Array(requests.keys) where requests[key]?.channel === channel {

@@ -1,0 +1,48 @@
+import Foundation
+
+/// Hiding the status item and choosing its artwork are independent preferences.
+package enum MenuIconStyle: String, CaseIterable {
+    case owl, classic
+
+    private static let key = "menuBarIconStyle"
+
+    package static func load(from defaults: UserDefaults = .standard) -> Self {
+        defaults.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .owl
+    }
+
+    package func save(to defaults: UserDefaults = .standard) {
+        defaults.set(rawValue, forKey: Self.key)
+    }
+}
+
+/// A menu always addresses the device that was displayed when it opened.
+/// Names can be identical, and long names should not stretch the entire menu.
+package struct WakeShortcut: Equatable {
+    package let id: UUID
+    package let name: String
+    package let fullName: String
+    package let title: String
+
+    package static func items(for devices: [Neighbor], fitName: (String) -> String = { $0 }) -> [Self] {
+        let labels = devices.map { device in
+            let name = device.name
+            return fitName(name.count <= 22 ? name : "\(name.prefix(13))…\(name.suffix(8))")
+        }
+        let groups = Dictionary(grouping: zip(devices, labels), by: { $0.1 })
+        return zip(devices, labels).map { device, label in
+            let others = groups[label, default: []].map { $0.0.id }.filter { $0 != device.id }
+            var suffix = ""
+            if !others.isEmpty {
+                var length = 6
+                let id = device.id.uuidString
+                while length < id.count && others.contains(where: { $0.uuidString.hasPrefix(id.prefix(length)) }) {
+                    length += 1
+                }
+                suffix = " · \(id.prefix(length))"
+            }
+            let name = label + suffix
+            return Self(id: device.id, name: name, fullName: device.name + suffix,
+                        title: devices.count == 1 ? "立即唤醒" : "立即唤醒 · \(name)")
+        }
+    }
+}

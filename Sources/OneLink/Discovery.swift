@@ -13,7 +13,8 @@ struct NearbyMac {
 @MainActor
 final class Discovery {
     static let service = "_onelink._tcp"
-    private static let version = "3"
+    // Wire protocol, independent of the app build number and of stored identities.
+    private static let version = "4"
     let identity: LinkIdentity
     let name: String
     private var listener: NWListener?

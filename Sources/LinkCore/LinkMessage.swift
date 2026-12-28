@@ -3,6 +3,7 @@ import Foundation
 // These are the only operations on the wire. No strings are interpreted as commands.
 public enum LinkMessage: Codable, Equatable {
     case hello(name: String, pairing: Bool)
+    case touch(TouchMessage)
     case confirm
     case forgotten
     case screens(Observation)

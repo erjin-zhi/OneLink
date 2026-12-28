@@ -1,13 +1,35 @@
 import Foundation
 
+public struct TouchGrant: Codable, Equatable, Sendable {
+    public let key: Data
+    public let credentialID: UUID
+    public let grantedAt: Date
+
+    public init(key: Data, credentialID: UUID, grantedAt: Date = Date()) {
+        self.key = key
+        self.credentialID = credentialID
+        self.grantedAt = grantedAt
+    }
+}
+
 public struct Neighbor: Identifiable, Codable, Equatable, Sendable {
     public let id: UUID
     public let name: String
     public let publicKey: Data
     public var allowsWake = true
+    public var touchGrant: TouchGrant?
+    public var touchOnWake: Bool?
     public var manualEdge: Edge?
     public var screenIDs: [String] = []
     public var peerID: String?
+
+    // Keep pairing and edge preferences, never inherit legacy test or
+    // observation-only consent when switching to automatic local unlock.
+    private enum CodingKeys: String, CodingKey {
+        case id, name, publicKey, allowsWake, manualEdge, screenIDs, peerID
+        case touchGrant = "unlockGrant"
+        case touchOnWake = "unlockOnWake"
+    }
 
     public init(name: String, publicKey: Data) {
         id = LinkIdentity.identifier(for: publicKey)

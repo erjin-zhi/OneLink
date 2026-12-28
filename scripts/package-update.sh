@@ -2,7 +2,7 @@
 # Package the exact archive verified by build.sh. Nothing is uploaded here.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-./scripts/build.sh
+./scripts/build.sh --release
 
 tools=.build/artifacts/sparkle/Sparkle/bin
 plist=Resources/Info.plist
@@ -12,6 +12,7 @@ account=$(plutil -extract CFBundleIdentifier raw "$plist")
 repo=https://github.com/erjin-zhi/OneLink
 prefix="$repo/releases/download/v$version/"
 [[ "$(plutil -extract SUFeedURL raw "$plist")" == "$repo/releases/latest/download/appcast.xml" ]]
+[[ -s "docs/releases/v$version.md" ]] || { echo "缺少本版更新说明。" >&2; exit 1; }
 if [[ "$("$tools/generate_keys" --account "$account" -p)" != "$(plutil -extract SUPublicEDKey raw "$plist")" ]]; then
     echo "唤邻的更新公钥与签名密钥不匹配，已停止打包。" >&2
     exit 1
@@ -23,9 +24,7 @@ arch=$(lipo -archs build/唤邻.app/Contents/MacOS/OneLink)
 [[ "$arch" == arm64 ]] || { echo "公开更新包需要 arm64 构建" >&2; exit 1; }
 zip="OneLink-v$version-macOS-$arch.zip"
 cp build/OneLink.zip "$stage/$zip"
-if [[ -f "docs/releases/v$version.md" ]]; then
-    cp "docs/releases/v$version.md" "$stage/${zip%.zip}.md"
-fi
+cp "docs/releases/v$version.md" "$stage/${zip%.zip}.md"
 "$tools/generate_appcast" --account "$account" --download-url-prefix "$prefix" \
     --link "$repo/releases/tag/v$version" --embed-release-notes --maximum-deltas 0 "$stage"
 feed="$stage/appcast.xml"

@@ -45,8 +45,9 @@ final class PairPanel: NSPanel, NSWindowDelegate {
         digits.frame = NSRect(x: 24, y: 112, width: 348, height: 53)
         digits.setAccessibilityLabel("配对码 " + code.map(String.init).joined(separator: " "))
         content.addSubview(digits)
-        let detail = NSTextField(labelWithString: "配对后，双方均可查看对方屏幕的亮灭状态并唤醒屏幕。")
-        detail.frame = NSRect(x: 14, y: 79, width: 368, height: 21)
+        let detail = NSTextField(wrappingLabelWithString:
+            "配对后，双方可查看亮灭状态并点亮对方屏幕。\n指纹解锁需要另行授权。只亮屏无需密码或辅助功能。")
+        detail.frame = NSRect(x: 14, y: 68, width: 368, height: 37)
         detail.alignment = .center
         detail.font = .systemFont(ofSize: 12)
         detail.textColor = .secondaryLabelColor

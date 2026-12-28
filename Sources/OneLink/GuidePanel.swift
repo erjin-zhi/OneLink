@@ -123,6 +123,7 @@ final class GuidePanel: NSPanel {
         replay.contentTintColor = .linkColor
         replay.frame = NSRect(x: 392, y: 22, width: 86, height: 28)
         replay.toolTip = "仅播放示意动画，不会唤醒设备"
+        replay.setAccessibilityLabel("重播演示")
         canvas.addSubview(replay)
     }
 
@@ -134,18 +135,19 @@ final class GuidePanel: NSPanel {
         let image = NSImageView(frame: NSRect(x: 5, y: y, width: 17, height: 17))
         image.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         image.contentTintColor = .secondaryLabelColor
+        image.setAccessibilityElement(false)
         group.addSubview(image)
         label(text, in: group, x: 31, y: y - 1, width: 421, size: size)
     }
 
     private func buildFooter() {
-        let line = NSBox(frame: NSRect(x: 0, y: 0, width: 454, height: 1))
+        let line = NSBox(frame: NSRect(x: 0, y: 0, width: 452, height: 1))
         line.boxType = .separator
         footer.addSubview(line)
         setup.isBordered = false
         setup.imagePosition = .imageLeading
         setup.alignment = .left
-        setup.title = " 首次连接"
+        setup.title = " 配对与指纹授权"
         setup.font = .systemFont(ofSize: 13, weight: .medium)
         setup.frame = NSRect(x: 0, y: 11, width: 180, height: 30)
         setup.target = self
@@ -154,12 +156,17 @@ final class GuidePanel: NSPanel {
         let done = NSButton(title: "知道了", target: self, action: #selector(finish))
         done.bezelStyle = .rounded
         done.keyEquivalent = "\r"
-        done.frame = NSRect(x: 358, y: 9, width: 98, height: 33)
+        done.frame = NSRect(x: 354, y: 9, width: 98, height: 33)
         footer.addSubview(done)
         let steps = [
-            ("network", "两台 Mac 连入同一局域网，打开唤邻设置，允许访问本地网络。"),
+            ("network", "两台 Mac 连接同一局域网，打开唤邻主界面，允许访问本地网络。"),
             ("plus.circle", "点“添加 Mac”选择对方。配对码一致时，在两台 Mac 上分别确认。"),
-            ("display.2", "通过“通用控制”跨屏一次，或点设备名下方的方向按钮手动选边。")
+            ("display.2", "通过“通用控制”跨屏一次，或点设备名下方的方向按钮手动选边。"),
+            ("touchid", "只想亮屏无需授权。用指纹解锁请点“申请授权”再点“发送申请”。"),
+            ("person.badge.clock", "2 分钟内到目标 Mac 点“审核申请”，按提示开启辅助功能。"),
+            ("lock.shield", "在目标 Mac 输入该机登录密码，点“保存并允许”。点“…”可撤销。"),
+            ("rectangle.righthalf.inset.filled", "碰边默认只亮屏。可在设备菜单开启“碰边唤醒后请求指纹”。"),
+            ("lock.open", "指纹通过后目标 Mac 自动填写解锁，进入桌面后显示“已自动解锁”。")
         ]
         details.frame = CGRect(x: 0, y: 46, width: 452, height: CGFloat(steps.count) * 31)
         footer.addSubview(details)
@@ -180,7 +187,9 @@ final class GuidePanel: NSPanel {
         if screens.count > 1 {
             rows.append(("display.2", "在同一台 Mac 的两块屏幕之间移动鼠标，不会触发唤醒。"))
         }
-        rows.append(("lock", "如果对方已锁屏，请先在那台 Mac 上解锁，再用通用控制跨屏。"))
+        rows.append(("touchid", "获授权后点“立即唤醒”，对方锁屏时会提示验证本机指纹。"))
+        rows.append(("sun.max", "选“仅亮屏”可只点亮屏幕，跳过指纹自动解锁。"))
+        rows.append(("lock.open", "指纹通过后，对方自动填写本机保存的密码并进入桌面。"))
         for (i, item) in rows.enumerated() {
             row(item.0, item.1, in: tips, y: CGFloat(i) * 27)
         }
@@ -190,7 +199,7 @@ final class GuidePanel: NSPanel {
         let collapsed = details.isHidden
         setup.image = NSImage(
             systemSymbolName: collapsed ? "chevron.right" : "chevron.down", accessibilityDescription: nil)
-        setup.setAccessibilityLabel(collapsed ? "展开首次连接步骤" : "收起首次连接步骤")
+        setup.setAccessibilityLabel(collapsed ? "展开配对与指纹授权步骤" : "收起配对与指纹授权步骤")
         let footerHeight: CGFloat = collapsed ? 53 : details.frame.maxY + 12
         let newHeight = footerY + footerHeight
         let visible = (screen ?? NSApp.mainWindow?.screen ?? NSScreen.main)?.visibleFrame

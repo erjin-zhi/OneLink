@@ -31,6 +31,14 @@ final class LinkIdentityTests: XCTestCase {
         wait(for: [exchange.completed], timeout: 10)
     }
 
+    func testGrantProofSystemReceiptAndRevocationOverMutualTLS() throws {
+        let exchange = try Loopback(wrongServerID: false)
+        defer { exchange.stop() }
+        exchange.start()
+        wait(for: [exchange.completed], timeout: 10)
+        try exchange.exerciseAuthorization()
+    }
+
     func testWakeRequestsAndResponsesOverMutualTLS() throws {
         let exchange = try Loopback(wrongServerID: false)
         defer { exchange.stop() }
@@ -108,6 +116,8 @@ private final class Loopback {
     private var incoming: NWConnection?
     private var serverCode: String?
     private var clientCode: String?
+    private var clientBinding: Data?
+    private var serverBinding: Data?
     private var received: LinkMessage?
     private var finished = false
 
@@ -154,10 +164,14 @@ private final class Loopback {
                 XCTAssertEqual(LinkIdentity.identifier(for: peer.key), isClient ? server.id : client.id)
                 XCTAssertEqual(peer.code.utf8.count, 6)
                 XCTAssertTrue(peer.code.utf8.allSatisfy { (48...57).contains($0) })
-                if isClient { clientCode = peer.code }
-                else { serverCode = peer.code }
+                guard let binding = LinkIdentity.authorizationBinding(on: connection), binding.count == 32 else {
+                    return finish("Missing authorization channel binding")
+                }
+                if isClient { clientCode = peer.code; clientBinding = binding }
+                else { serverCode = peer.code; serverBinding = binding }
                 if let clientCode, let serverCode {
                     XCTAssertEqual(clientCode, serverCode)
+                    guard clientBinding == serverBinding else { return finish("Different authorization channel bindings") }
                     finish()
                 }
             case .failed(let error), .waiting(let error):
@@ -211,5 +225,66 @@ private extension Loopback {
         let decoded = try XCTUnwrap(queue.sync { received })
         XCTAssertEqual(decoded, message)
         return decoded
+    }
+
+    func relay(_ message: TouchMessage, reply: Bool = false) throws -> TouchMessage {
+        guard case .touch(let value) = try relay(.touch(message), reply: reply) else {
+            throw IdentityError.invalid
+        }
+        return value
+    }
+
+    func exerciseAuthorization() throws {
+        let (local, remote) = try queue.sync { (try XCTUnwrap(clientBinding), try XCTUnwrap(serverBinding)) }
+        let signer = P256.Signing.PrivateKey()
+        let accessID = UUID(), lock = UUID()
+        guard case .offer(let key?) = try relay(.offer(key: signer.publicKey.x963Representation)),
+              case .requestAccess(let id) = try relay(.requestAccess(accessID)) else { return XCTFail("No offer") }
+        let application = AccessApplication(peer: client.id, id: id, key: key, binding: remote)
+        guard case .permission(true) = try relay(.permission(enabled: true), reply: true),
+              case .accessReply(let approved, .approved) = try relay(.accessReply(id: id, decision: .approved), reply: true),
+              application.matches(peer: client.id, request: approved, key: key, binding: local)
+        else { return XCTFail("Unmatched approval") }
+
+        var grant: TouchGrant? = TouchGrant(key: key, credentialID: UUID())
+        var request = try XCTUnwrap(WakeIntent.manual.confirmation(after: .woken, peer: server.id, binding: local,
+                                                                   authorized: grant != nil, edgeEnabled: false))
+        guard case .begin(let requestID) = try relay(.begin(request.id)) else { return XCTFail("Missing request") }
+        var ticket = TouchTicket(request: requestID, lock: lock, controller: client.id, receiver: server.id,
+                                 key: key, binding: remote)
+        guard case .challenge(let challenge) = try relay(.challenge(ticket.challenge), reply: true),
+              request.matches(peer: server.id, request: challenge.id, binding: local), request.advance(to: .signing),
+              let payload = challenge.payload(controller: client.id, receiver: server.id, binding: local)
+        else { return XCTFail("Unexpected challenge") }
+        let proof = try signer.signature(for: payload).rawRepresentation
+        guard request.advance(to: .signed),
+              case .proof(let proofID, let signature) = try relay(.proof(id: challenge.id, signature: proof))
+        else { return XCTFail("Missing proof") }
+        var other = ticket, wrongBinding = remote
+        wrongBinding[0] ^= 1
+        XCTAssertFalse(other.consume(id: proofID, signature: signature, lock: lock, allowedKey: grant?.key, binding: wrongBinding))
+        guard ticket.consume(id: proofID, signature: signature, lock: lock, allowedKey: grant?.key, binding: remote),
+              case .result(let waiting, .awaitingUnlock) = try relay(.result(id: proofID, outcome: .awaitingUnlock), reply: true),
+              request.accepts(.awaitingUnlock, peer: server.id, request: waiting, binding: local, authorized: grant != nil),
+              request.advance(to: .waiting)
+        else { return XCTFail("Missing confirmation wait") }
+
+        // Simulate the desktop transition for this proof, independent of the earlier grant request.
+        let check = AccessApplication(peer: client.id, id: proofID, key: key, binding: remote)
+        let observation = UnlockObservation(application: check, lock: lock, session: 42)
+        func outcome(_ desktop: Bool) -> TouchOutcome? {
+            observation.outcome(lock: lock, session: 42, key: grant?.key, binding: remote,
+                                desktopConfirmed: desktop, canRetry: true)
+        }
+        XCTAssertNil(outcome(false))
+        let resultAfterUnlock = try XCTUnwrap(outcome(true))
+        let receipt = try relay(.result(id: observation.application.id, outcome: resultAfterUnlock), reply: true)
+        XCTAssertEqual(receipt, .result(id: request.id, outcome: .unlocked))
+        guard case .result(let resultID, let result) = receipt else { return XCTFail("Missing receipt") }
+        XCTAssertTrue(request.accepts(result, peer: server.id, request: resultID, binding: local, authorized: grant != nil))
+        guard case .endGrant = try relay(.endGrant) else { return XCTFail("Missing revocation") }
+        grant = nil
+        XCTAssertEqual(outcome(true), .stale)
+        XCTAssertEqual(try relay(.permission(enabled: grant != nil), reply: true), .permission(enabled: false))
     }
 }

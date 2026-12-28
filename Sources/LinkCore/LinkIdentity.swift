@@ -160,6 +160,14 @@ public final class LinkIdentity {
         return parameters
     }
 
+    public static func authorizationBinding(on connection: NWConnection) -> Data? {
+        let label = "EXPORTER-OneLink-touch-v2"
+        guard let tls = connection.metadata(definition: NWProtocolTLS.definition) as? NWProtocolTLS.Metadata,
+              let binding = sec_protocol_metadata_create_secret(tls.securityProtocolMetadata,
+                  label.utf8.count, label, 32) else { return nil }
+        return Data(binding as DispatchData)
+    }
+
     /// Only read metadata from this particular ready connection, never from a shared listener callback.
     public static func peer(on connection: NWConnection) -> (key: Data, code: String)? {
         guard let tls = connection.metadata(definition: NWProtocolTLS.definition) as? NWProtocolTLS.Metadata else { return nil }

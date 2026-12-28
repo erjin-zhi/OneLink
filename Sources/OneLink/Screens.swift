@@ -45,9 +45,6 @@ extension Edge {
 enum Store {
     // Never transfer trust or credential references across identity generations.
     private static var key: String { "directMacs.\(LinkIdentity.generation)" }
-    static var hasPreviousPairing: Bool {
-        (1...4).contains { UserDefaults.standard.data(forKey: "directMacs.v\($0)") != nil }
-    }
     static var neighbors: [Neighbor] {
         get {
             guard let data = UserDefaults.standard.data(forKey: key),

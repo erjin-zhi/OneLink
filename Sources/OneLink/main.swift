@@ -10,6 +10,9 @@ if args.first == "--status" {
     let panels = Panel.current(), ids = panels.map(\.id)
     let layout = LinkLayout.read(localScreens: ids)
     if Bundle.main.bundleURL.pathExtension == "app" {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        print("OneLink \(version) (\(build))")
         switch LoginItem().status {
         case .enabled: print("Login item enabled")
         case .notRegistered, .notFound: print("Login item not registered")
@@ -19,6 +22,10 @@ if args.first == "--status" {
     }
     print("Theme \(AppTheme.load().rawValue)")
     print("Menu icon \(UserDefaults.standard.object(forKey: "showMenuBarIcon") as? Bool ?? true)")
+    print("Menu icon style \(MenuIconStyle.load().rawValue)")
+    MainActor.assumeIsolated {
+        print("Accessibility ready \(LockScreenUnlocker.hasAccessibility)")
+    }
     print("Edge glow \(UserDefaults.standard.object(forKey: "showEdgeGlow") as? Bool ?? true)")
     print("Dwell \(DwellTime.load().milliseconds) ms")
     print("Local unlocked \(Panel.sessionAvailable), paused \(UserDefaults.standard.bool(forKey: "paused"))")
@@ -27,6 +34,7 @@ if args.first == "--status" {
     }
     for device in Store.neighbors {
         print("\(device.name) · \(device.manualEdge?.label ?? "自动")")
+        print("Allows wake \(device.allowsWake), local grant configured \(device.touchGrant != nil)")
         for pos in device.positions(in: layout) {
             print("Screen \(ids.firstIndex(of: pos.screenID) ?? -1) · \(pos.edge.label) · \(pos.fraction)")
         }

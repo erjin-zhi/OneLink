@@ -9,12 +9,20 @@ let events = Logger(subsystem: "app.onelink.wakeneighbor", category: "Edge")
 final class OneLink: NSObject, NSApplicationDelegate {
     nonisolated static let revealNotification = Notification.Name("app.onelink.wakeneighbor.showSettings")
     private var settingsController: SettingsWindow?
+    var authorizationAnchor: NSWindow? { settingsController?.window }
     private(set) var showsIcon = UserDefaults.standard.object(forKey: "showMenuBarIcon") as? Bool ?? true
+    private(set) var menuIconStyle = MenuIconStyle.load()
+    private let menuIcon = MenuBarIcon()
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     let menu = NSMenu()
     let updates = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
     private var link: DirectLink?
     var needsIdentity: Bool { link == nil }
+    lazy var touch = TouchAccess(self)
+    var deviceID: UUID? { link?.deviceID }
+    func sendTouch(_ message: TouchMessage, peer: UUID, binding: Data) {
+        link?.sendTouch(message, peer: peer, binding: binding)
+    }
     var networkIssue: String?
     var canReceivePairing: Bool { settingsController?.window?.isVisible == true && NSApp.modalWindow == nil }
     var nearby: [NearbyMac] = []
@@ -57,20 +65,13 @@ final class OneLink: NSObject, NSApplicationDelegate {
         let background = LoginItem.launchesInBackground(arguments: CommandLine.arguments,
             event: NSAppleEventManager.shared().currentAppleEvent)
         if showsGlow { GlowArtwork.prepare() }
-        menu.delegate = self
-        menu.autoenablesItems = false
-        notices.onChange = { [weak self] in
-            self?.updateIcon()
-            self?.syncMenuNotice()
-        }
-        item.menu = menu
-        item.isVisible = showsIcon
-        item.button?.setAccessibilityLabel("唤邻 OneLink")
+        installStatusMenu()
         updateIcon()
         startDirectLink()
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.willSleepNotification,
                      NSWorkspace.sessionDidResignActiveNotification] {
+            workspace.addObserver(self, selector: #selector(invalidateAuthorization), name: name, object: nil)
             workspace.addObserver(self, selector: #selector(suspend), name: name, object: nil)
         }
         for name in [NSWorkspace.screensDidWakeNotification, NSWorkspace.didWakeNotification,
@@ -84,13 +85,15 @@ final class OneLink: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(displayChanged),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
         let distributed = DistributedNotificationCenter.default()
-        distributed.addObserver(self, selector: #selector(openSettings), name: Self.revealNotification, object: nil)
+        distributed.addObserver(self, selector: #selector(openMain), name: Self.revealNotification, object: nil)
+        distributed.addObserver(self, selector: #selector(invalidateAuthorization), name: .init("com.apple.screenIsLocked"), object: nil)
+        distributed.addObserver(self, selector: #selector(resetAfterUnlock), name: .init("com.apple.screenIsUnlocked"), object: nil)
         distributed.addObserver(self, selector: #selector(suspend), name: .init("com.apple.screenIsLocked"), object: nil)
         distributed.addObserver(self, selector: #selector(resume), name: .init("com.apple.screenIsUnlocked"), object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(resume),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
         resume()
-        if !background { openSettings() }
+        if !background { openMain() }
         events.notice("Launched. Paired \(self.devices.count), screens \(self.screens.count)")
     }
 
@@ -100,13 +103,16 @@ final class OneLink: NSObject, NSApplicationDelegate {
         guard needsIdentity, Panel.sessionAvailable else { return }
         let dialog = AppIdentity.makeAlert()
         dialog.messageText = "为这台 Mac 创建新的直连身份？"
-        dialog.informativeText = "如果登录钥匙串已解锁，重试后仍无法读取设备密钥，可以创建新身份。旧密钥和记录会保留，新身份需要与每台 Mac 重新配对。请在对方设备上取消旧配对。"
+        dialog.informativeText = "如果登录钥匙串已解锁，重试后仍无法读取设备密钥，可以创建新身份。原配对和钥匙串项目会保留。新身份需要重新配对，指纹解锁也需要重新授权。请在对方设备上取消旧配对。"
         dialog.addButton(withTitle: "取消")
         dialog.addButton(withTitle: "创建新身份")
         NSApp.activate(ignoringOtherApps: true)
         guard dialog.runModal() == .alertSecondButtonReturn, Panel.sessionAvailable else { return }
         connectIdentity(using: LinkIdentity.startOver)
-        if !needsIdentity { resume() }
+        if !needsIdentity {
+            resume()
+            notices.show("直连身份已更新，请点“添加 Mac”重新核对配对码。", menuTitle: "需要重新配对…", duration: 45)
+        }
     }
 
     private func connectIdentity(using load: () throws -> LinkIdentity) {
@@ -117,9 +123,6 @@ final class OneLink: NSObject, NSApplicationDelegate {
             networkIssue = nil
             link = hub
             hub.start()
-            if devices.isEmpty && Store.hasPreviousPairing {
-                notices.show("直连身份已更新，请点“添加 Mac”重新核对配对码。", duration: 45)
-            }
         } catch {
             networkIssue = error.localizedDescription
             events.error("Identity unavailable: \(error.localizedDescription, privacy: .public)")
@@ -128,13 +131,16 @@ final class OneLink: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        openSettings()
+        openMain()
         return false
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
-    @objc func openSettings() {
+    @objc func openMain() { present(.devices) }
+    @objc func openSettings() { present(.settings) }
+
+    private func present(_ page: SettingsWindow.Page) {
         if let modal = NSApp.modalWindow {
             NSApp.activate(ignoringOtherApps: true)
             modal.makeKeyAndOrderFront(nil)
@@ -146,7 +152,7 @@ final class OneLink: NSObject, NSApplicationDelegate {
             settingsController?.mark.eye = feedback.eye
             settingsController?.onClose = { [weak self] in self?.settingsController = nil }
         }
-        settingsController?.present()
+        settingsController?.present(page)
     }
 
     private func applyTheme() {
@@ -163,10 +169,40 @@ final class OneLink: NSObject, NSApplicationDelegate {
     }
 
     func setIconVisible(_ value: Bool) {
+        if !value { menuIcon.cancel() }
         showsIcon = value
         UserDefaults.standard.set(value, forKey: "showMenuBarIcon")
         item.isVisible = value
         updateIcon()
+    }
+
+    func setMenuIconStyle(_ value: MenuIconStyle) {
+        guard menuIconStyle != value else { return }
+        menuIcon.cancel()
+        menuIconStyle = value
+        value.save()
+        updateIcon()
+    }
+
+    func installStatusMenu() {
+        notices.onChange = { [weak self] in
+            guard let self else { return }
+            if self.notices.kind == .success, !self.feedback.showing {
+                self.feedback.play(at: nil)
+            }
+            self.updateIcon()
+            self.syncMenuNotice()
+        }
+        menu.delegate = self
+        menu.autoenablesItems = false
+        item.menu = menu
+        item.isVisible = showsIcon
+        item.button?.setAccessibilityLabel("唤邻 OneLink")
+    }
+
+    func reactToMenuClick() {
+        guard showsIcon, menuIconStyle == .owl else { return }
+        menuIcon.react { [weak self] in self?.updateStatusIcon() }
     }
 
     func setGlowVisible(_ value: Bool) {
@@ -196,7 +232,19 @@ final class OneLink: NSObject, NSApplicationDelegate {
         link?.stop()
     }
 
+    @objc private func invalidateAuthorization() { touch.sessionChanged() }
+    @objc private func resetAfterUnlock() { touch.unlocked() }
+
+    func toggleTouchOnWake(_ device: Neighbor) {
+        guard let i = devices.firstIndex(where: { $0.id == device.id }),
+              devices[i].touchOnWake == true || touch.canApprove(device.id) else { return }
+        devices[i].touchOnWake = devices[i].touchOnWake != true
+        Store.neighbors = devices
+        updateIcon()
+    }
+
     @objc private func displayChanged() {
+        touch.refreshSigner()
         link?.reconnect()
         link?.announce()
     }
@@ -208,6 +256,8 @@ final class OneLink: NSObject, NSApplicationDelegate {
     func setAllowsWake(_ allowed: Bool, for device: Neighbor) {
         guard let i = devices.firstIndex(where: { $0.id == device.id }) else { return }
         devices[i].allowsWake = allowed
+        if allowed { touch.updatePermission(devices[i]) }
+        else { touch.revoke(device.id) }
         Store.neighbors = devices
         updateIcon()
     }
@@ -222,6 +272,8 @@ final class OneLink: NSObject, NSApplicationDelegate {
 
     @objc func suspend() {
         active = false
+        menuIcon.cancel()
+        updateStatusIcon()
         if !Panel.sessionAvailable { link?.cancelPairing() }
         glow.cancel()
         feedback.cancel()
@@ -309,7 +361,7 @@ final class OneLink: NSObject, NSApplicationDelegate {
         previousPoint = point
         needsMovement = false
         let time = ProcessInfo.processInfo.systemUptime
-        let enabled = !occupied && link?.pairing != true && !menuVisible && !paused && NSApp.modalWindow == nil
+        let enabled = !occupied && !touch.prompting && link?.pairing != true && !menuVisible && !paused && NSApp.modalWindow == nil
             && NSEvent.pressedMouseButtons == 0
         let previous = detector.pendingHold
         let hit = detector.update(point: point, screens: screens.map(\.frame), now: time, enabled: enabled)
@@ -329,7 +381,7 @@ final class OneLink: NSObject, NSApplicationDelegate {
         switch Route.resolve(hit, screens: screens.map(\.id), layout: layout, neighbors: devices) {
         case .none: return
         case .ambiguous:
-            notices.show("该边缘对应多台 Mac，请在菜单中选择")
+            notices.show("该边缘对应多台 Mac，请在菜单中选择", menuTitle: "请选择一台 Mac")
         case .target(let device):
             guard available(device, at: time) else { return }
             lastAttempt[device.id] = time
@@ -341,25 +393,41 @@ final class OneLink: NSObject, NSApplicationDelegate {
         }
     }
 
-    enum Intent { case manual, automatic, check }
+    func canWake(_ device: Neighbor) -> Bool {
+        !busy.contains(device.id) && !touch.isActive(device.id)
+    }
 
-    func connect(_ device: Neighbor, mode: Intent, origin: (screenID: String, hit: EdgeHit)? = nil) {
-        guard let link, Panel.sessionAvailable, busy.insert(device.id).inserted else { return }
+    func connect(_ device: Neighbor, mode: WakeIntent, origin: (screenID: String, hit: EdgeHit)? = nil) {
+        guard let link, Panel.sessionAvailable, canWake(device) else { return }
+        busy.insert(device.id)
+        let session = touch.lockID
+        touch.clearConfirmation(device.id)
+        if mode == .manual { touch.refreshSigner() }
         notices.clear()
-        let wake = mode != .check
+        let wake = mode.wakesScreen
         latest[device.id] = "正在检查屏幕…"
         updateIcon()
         Task { @MainActor in
             defer { self.busy.remove(device.id); self.updateIcon() }
             do {
                 let began = DispatchTime.now().uptimeNanoseconds
-                let observation = try await link.request(device, wake: wake) {
-                    Panel.sessionAvailable && (mode != .automatic || (self.active && !self.paused))
+                let (observation, binding) = try await link.request(device, wake: wake) {
+                    self.touch.lockID == session && Panel.sessionAvailable
+                        && (mode != .automatic || (self.active && !self.paused))
                         && self.devices.contains { $0.publicKey == device.publicKey }
                 }
+                // A click cannot authorize a prompt after a local lock, sleep or user switch.
+                guard self.touch.lockID == session, Panel.sessionAvailable,
+                      let current = self.devices.first(where: { $0.publicKey == device.publicKey })
+                else { throw CancellationError() }
                 let elapsed = (DispatchTime.now().uptimeNanoseconds - began) / 1_000_000
                 events.notice("Direct request wake=\(wake), result=\(observation.state.rawValue, privacy: .public), elapsed=\(elapsed) ms")
                 self.receivedStatus(device, observation, requested: true)
+                if let request = mode.confirmation(after: observation.state, peer: current.id, binding: binding,
+                                                   authorized: self.touch.canApprove(current.id),
+                                                   edgeEnabled: current.touchOnWake == true && self.active && !self.paused) {
+                    self.touch.begin(request, automatic: mode == .automatic)
+                }
                 if wake && observation.state == .woken && Panel.sessionAvailable {
                     var frame: CGRect?
                     if let origin, self.showsGlow, self.active,
@@ -378,7 +446,9 @@ final class OneLink: NSObject, NSApplicationDelegate {
                 if error is CancellationError || !self.devices.contains(where: { $0.id == device.id }) { return }
                 let detail = error.localizedDescription
                 events.error("Direct request failed: \(detail, privacy: .public)")
-                if mode == .automatic || !Panel.sessionAvailable { self.notices.show(detail) }
+                if mode == .automatic || !Panel.sessionAvailable {
+                    self.notices.show(detail, kind: .warning, menuTitle: "连接失败…")
+                }
                 else { self.alert("无法连接到 \(device.name)", detail) }
             }
         }
@@ -391,16 +461,16 @@ final class OneLink: NSObject, NSApplicationDelegate {
             devices[i] = entry
             Store.neighbors = devices
             if entry.manualEdge == nil && entry.positions(in: layout).isEmpty {
-                notices.show("未识别到位置，请在设备下方指定触发边缘。")
+                notices.show("未识别到位置，请在设备下方指定触发边缘。", kind: .warning, menuTitle: "请指定触发边缘…")
             }
         }
         if requested || !busy.contains(target.id) {
             let text: String
             switch observation.state {
             case .awake: text = "屏幕已亮"
-            case .asleep: text = "显示器休眠中"
+            case .asleep: touch.clearConfirmation(target.id); text = "显示器休眠中"
             case .woken: text = "已唤醒屏幕"
-            case .stillOff: text = "屏幕仍未亮"; notices.show("唤醒后仍未检测到亮屏。")
+            case .stillOff: text = "屏幕仍未亮"; notices.show("唤醒后仍未检测到亮屏。", kind: .warning)
             }
             events.notice("Direct display state: \(observation.state.rawValue, privacy: .public)")
             latest[target.id] = text + " · " + Date().formatted(date: .omitted, time: .shortened)
@@ -420,9 +490,13 @@ final class OneLink: NSObject, NSApplicationDelegate {
     }
 
     private func updateStatusIcon() {
-        let success = feedback.showing && message == nil && busy.isEmpty
-        item.button?.image = success ? AppIdentity.awakeStatus :
-            AppIdentity.statusImage(paused: paused, busy: !busy.isEmpty, hasNotice: message != nil)
-        item.button?.toolTip = message ?? (paused ? "唤邻已暂停" : "唤邻 · 停留 \(dwellTime.text) 秒唤醒附近的 Mac")
+        guard showsIcon, let button = item.button else { return }
+        let warning = message == nil ? networkIssue != nil : notices.kind == .warning
+        button.image = menuIcon.image(style: menuIconStyle, paused: paused, busy: !busy.isEmpty,
+                                      notice: warning, awake: feedback.showing && !warning)
+        let summary = paused ? "边缘唤醒已暂停，仍可手动唤醒" : "停留 \(dwellTime.text) 秒唤醒附近的 Mac"
+        let status = message ?? networkIssue ?? (!busy.isEmpty ? "正在检查屏幕…" : summary)
+        button.toolTip = "唤邻 · \(status)"
+        button.setAccessibilityHelp(status)
     }
 }
